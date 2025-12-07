@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UserSecretsId>aspnet-CarSales-baf7f764-3ce3-4042-9129-5d6f3912d0fb</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Content Remove="wwwroot\images\cars\camera_placeholder.png" />
+    <Content Remove="wwwroot\images\cars\car_camry.png" />
+    <Content Remove="wwwroot\images\cars\car_civic.png" />
+    <Content Remove="wwwroot\images\cars\car_f150.png" />
+    <Content Remove="wwwroot\images\cars\car_model3.png" />
+    <Content Remove="wwwroot\images\cars\car_x5.png" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Diagnostics.EntityFrameworkCore" Version="8.0.22" />
+    <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="8.0.22" />
+    <PackageReference Include="Pomelo.EntityFrameworkCore.MySql" Version="8.0.2" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="8.0.22" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="wwwroot\images\cars\camera_placeholder.png" />
+    <None Include="wwwroot\images\cars\car_camry.png" />
+    <None Include="wwwroot\images\cars\car_civic.png" />
+    <None Include="wwwroot\images\cars\car_f150.png" />
+    <None Include="wwwroot\images\cars\car_model3.png" />
+    <None Include="wwwroot\images\cars\car_x5.png" />
+  </ItemGroup>
+
+  <Target Name="CopyImages" AfterTargets="Build">
+    <ItemGroup>
+      <ImageFiles Include="wwwroot\images\**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(ImageFiles)" DestinationFolder="$(OutputPath)wwwroot\images\%(RecursiveDir)" SkipUnchangedFiles="true" />
+  </Target>
+
+</Project>

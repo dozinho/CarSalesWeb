@@ -1,0 +1,295 @@
+@page "/admin/cars"
+@rendermode InteractiveServer
+
+<PageTitle>Admin - Cars Management</PageTitle>
+
+<AuthorizeView>
+    <Authorized>
+        @if (!isAdmin)
+        {
+            <div class="container p-4">
+                <div class="alert alert-danger">Access Denied. Admin privileges required.</div>
+            </div>
+        }
+        else
+        {
+            <div class="container p-4">
+                <div class="d-flex justify-content-between align-items-center mb-4">
+                    <div>
+                        <h2>Admin - Cars Management</h2>
+                        <span class="badge bg-primary">Total: @totalCarsCount cars</span>
+                        <span class="badge bg-success ms-2">Active: @activeCarsCount</span>
+                        <span class="badge bg-secondary ms-2">Inactive: @inactiveCarsCount</span>
+                    </div>
+                    <div>
+                        <button class="btn btn-success" @onclick="BulkRestore" disabled="@(!selectedCars.Any())" title="Restore deleted cars">
+                            Restore (@selectedCars.Count)
+                        </button>
+                        <button class="btn btn-warning" @onclick="BulkDelete" disabled="@(!selectedCars.Any())" title="Soft Delete (can be recovered)">
+                            Soft Delete (@selectedCars.Count)
+                        </button>
+                        <button class="btn btn-danger ms-2" @onclick="BulkHardDelete" disabled="@(!selectedCars.Any())" title="Permanently delete (cannot be recovered)">
+                            Hard Delete (@selectedCars.Count)
+                        </button>
+                        <button class="btn btn-primary ms-2" @onclick="NavigateToAddCar">
+                            Add New Car
+                        </button>
+                    </div>
+                </div>
+
+                @if (isLoading)
+                {
+                    <div class="text-center p-4">
+                        <div class="spinner-border" role="status">
+                            <span class="visually-hidden">Loading...</span>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table table-striped">
+                            <thead>
+                                <tr>
+                                    <th>
+                                        <input type="checkbox" @onchange="ToggleSelectAll" />
+                                    </th>
+                                    <th>ID</th>
+                                    <th>Image</th>
+                                    <th>Make</th>
+                                    <th>Model</th>
+                                    <th>Year</th>
+                                    <th>Price</th>
+                                    <th>Status</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var car in cars)
+                                {
+                                    <tr>
+                                        <td>
+                                            <input type="checkbox" checked="@selectedCars.Contains(car.Id)" 
+                                                   @onchange="() => ToggleCarSelection(car.Id)" />
+                                        </td>
+                                        <td>@car.Id</td>
+                                        <td>
+                                            <img src="/images/@car.DisplayImage" alt="@car.FullName" 
+                                                 style="width: 50px; height: 50px; object-fit: cover;" 
+                                                 onerror="this.src='/images/camera_placeholder.png';" />
+                                        </td>
+                                        <td>@car.Make</td>
+                                        <td>@car.Model</td>
+                                        <td>@car.Year</td>
+                                        <td>@car.FormattedPrice</td>
+                                        <td>
+                                            <span class="badge @(car.IsActive ? "bg-success" : "bg-secondary")">
+                                                @(car.IsActive ? "Active" : "Inactive")
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <button class="btn btn-sm btn-warning" @onclick="() => EditCar(car.Id)">
+                                                Edit
+                                            </button>
+                                            @if (!car.IsActive)
+                                            {
+                                                <button class="btn btn-sm btn-success" @onclick="() => RestoreCar(car.Id)" title="Restore car">
+                                                    Restore
+                                                </button>
+                                            }
+                                            else
+                                            {
+                                                <button class="btn btn-sm btn-secondary" @onclick="() => DeleteCar(car.Id)" title="Soft Delete">
+                                                    Soft Delete
+                                                </button>
+                                            }
+                                            <button class="btn btn-sm btn-danger" @onclick="() => HardDeleteCar(car.Id)" title="Permanently delete">
+                                                Hard Delete
+                                            </button>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        }
+    </Authorized>
+    <NotAuthorized>
+        <div class="container p-4">
+            <div class="alert alert-warning">Please log in to access admin features.</div>
+            <a href="/Account/Login" class="btn btn-primary">Login</a>
+        </div>
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    [Inject] private CarService CarService { get; set; } = default!;
+    [Inject] private AuthenticationStateProvider AuthenticationStateProvider { get; set; } = default!;
+    [Inject] private UserManager<ApplicationUser> UserManager { get; set; } = default!;
+    [Inject] private UserRoleService UserRoleService { get; set; } = default!;
+    [Inject] private NavigationManager NavigationManager { get; set; } = default!;
+    [Inject] private IJSRuntime JSRuntime { get; set; } = default!;
+
+    private List<Car> cars = new();
+    private HashSet<int> selectedCars = new();
+    private bool isAdmin = false;
+    private bool isLoading = true;
+    private int totalCarsCount = 0;
+    private int activeCarsCount = 0;
+    private int inactiveCarsCount = 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+            if (authState.User.Identity?.IsAuthenticated == true)
+            {
+                var user = await UserManager.GetUserAsync(authState.User);
+                if (user != null)
+                {
+                    isAdmin = await UserRoleService.IsAdminAsync(user);
+                    if (isAdmin)
+                    {
+                        await LoadCars();
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error in OnInitializedAsync: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task LoadCars()
+    {
+        isLoading = true;
+        try
+        {
+            // Admin page should show all cars including inactive ones
+            cars = await CarService.GetAllCarsForAdminAsync();
+            totalCarsCount = await CarService.GetTotalCarsCountAsync(includeInactive: true);
+            activeCarsCount = await CarService.GetTotalCarsCountAsync(includeInactive: false);
+            inactiveCarsCount = totalCarsCount - activeCarsCount;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void ToggleCarSelection(int carId)
+    {
+        if (selectedCars.Contains(carId))
+            selectedCars.Remove(carId);
+        else
+            selectedCars.Add(carId);
+    }
+
+    private void ToggleSelectAll(ChangeEventArgs e)
+    {
+        var isChecked = (bool)(e.Value ?? false);
+        if (isChecked)
+        {
+            selectedCars = cars.Select(c => c.Id).ToHashSet();
+        }
+        else
+        {
+            selectedCars.Clear();
+        }
+    }
+
+    private void EditCar(int carId)
+    {
+        NavigationManager.NavigateTo($"/edit-car/{carId}");
+    }
+
+    private void NavigateToAddCar()
+    {
+        NavigationManager.NavigateTo("/add-car");
+    }
+
+    private async Task DeleteCar(int carId)
+    {
+        var confirmed = await JSRuntime.InvokeAsync<bool>("confirm", $"Are you sure you want to delete car #{carId}?");
+        if (confirmed)
+        {
+            await CarService.DeleteCarAsync(carId);
+            await LoadCars();
+        }
+    }
+
+    private async Task BulkDelete()
+    {
+        if (!selectedCars.Any()) return;
+
+        var count = selectedCars.Count;
+        var confirmed = await JSRuntime.InvokeAsync<bool>("confirm", $"Are you sure you want to soft delete {count} car(s)? (They can be recovered)");
+        if (confirmed)
+        {
+            foreach (var carId in selectedCars)
+            {
+                await CarService.DeleteCarAsync(carId);
+            }
+            selectedCars.Clear();
+            await LoadCars();
+        }
+    }
+
+    private async Task BulkHardDelete()
+    {
+        if (!selectedCars.Any()) return;
+
+        var count = selectedCars.Count;
+        var confirmed = await JSRuntime.InvokeAsync<bool>("confirm", $"⚠️ WARNING: Are you sure you want to PERMANENTLY delete {count} car(s)?\n\nThis action cannot be undone!");
+        if (confirmed)
+        {
+            var ids = selectedCars.ToList();
+            await CarService.BulkHardDeleteCarsAsync(ids);
+            selectedCars.Clear();
+            await LoadCars();
+        }
+    }
+
+    private async Task HardDeleteCar(int carId)
+    {
+        var confirmed = await JSRuntime.InvokeAsync<bool>("confirm", $"⚠️ WARNING: Are you sure you want to PERMANENTLY delete car #{carId}?\n\nThis action cannot be undone!");
+        if (confirmed)
+        {
+            await CarService.HardDeleteCarAsync(carId);
+            await LoadCars();
+        }
+    }
+
+    private async Task RestoreCar(int carId)
+    {
+        var confirmed = await JSRuntime.InvokeAsync<bool>("confirm", $"Restore car #{carId}?");
+        if (confirmed)
+        {
+            await CarService.RestoreCarAsync(carId);
+            await LoadCars();
+        }
+    }
+
+    private async Task BulkRestore()
+    {
+        if (!selectedCars.Any()) return;
+
+        var count = selectedCars.Count;
+        var confirmed = await JSRuntime.InvokeAsync<bool>("confirm", $"Restore {count} car(s)?");
+        if (confirmed)
+        {
+            var ids = selectedCars.ToList();
+            await CarService.BulkRestoreCarsAsync(ids);
+            selectedCars.Clear();
+            await LoadCars();
+        }
+    }
+}

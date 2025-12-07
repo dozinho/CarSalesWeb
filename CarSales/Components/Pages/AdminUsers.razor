@@ -1,0 +1,323 @@
+@page "/admin/users"
+@using CarSales.Models
+@using CarSales.Services
+@using CarSales.Data
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Identity
+@using Microsoft.JSInterop
+@inject UserRoleService UserRoleService
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject UserManager<ApplicationUser> UserManager
+@inject NavigationManager NavigationManager
+@inject IJSRuntime JSRuntime
+@rendermode InteractiveServer
+
+<PageTitle>Admin - Users Management</PageTitle>
+
+<AuthorizeView>
+    <Authorized>
+        @if (!isAdmin)
+        {
+            <div class="container p-4">
+                <div class="alert alert-danger">Access Denied. Admin privileges required.</div>
+            </div>
+        }
+        else
+        {
+            <div class="container p-4">
+                <div class="d-flex justify-content-between align-items-center mb-4">
+                    <h2>Admin - Users Management</h2>
+                    <div>
+                        <button class="btn btn-success" @onclick="BulkActivate" disabled="@(!selectedUsers.Any())">
+                            Activate Selected (@selectedUsers.Count)
+                        </button>
+                        <button class="btn btn-warning ms-2" @onclick="BulkDeactivate" disabled="@(!selectedUsers.Any())">
+                            Deactivate Selected (@selectedUsers.Count)
+                        </button>
+                        <button class="btn btn-danger ms-2" @onclick="BulkDelete" disabled="@(!selectedUsers.Any())">
+                            Delete Selected (@selectedUsers.Count)
+                        </button>
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <input type="text" class="form-control" placeholder="Search users..." 
+                           value="@searchText" @oninput="OnSearchChanged" />
+                </div>
+
+                @if (isLoading)
+                {
+                    <div class="text-center p-4">
+                        <div class="spinner-border" role="status">
+                            <span class="visually-hidden">Loading...</span>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table table-striped">
+                            <thead>
+                                <tr>
+                                    <th>
+                                        <input type="checkbox" @onchange="ToggleSelectAll" />
+                                    </th>
+                                    <th>Username</th>
+                                    <th>Email</th>
+                                    <th>Display Name</th>
+                                    <th>Role</th>
+                                    <th>Status</th>
+                                    <th>Created</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var user in users)
+                                {
+                                    <tr>
+                                        <td>
+                                            @if (user.Role != UserRole.Admin)
+                                            {
+                                                <input type="checkbox" checked="@selectedUsers.Contains(user.Id)" 
+                                                       @onchange="() => ToggleUserSelection(user.Id)" />
+                                            }
+                                            else
+                                            {
+                                                <span class="text-muted">🔒</span>
+                                            }
+                                        </td>
+                                        <td>@user.UserName</td>
+                                        <td>@(user.Email ?? "N/A")</td>
+                                        <td>@(user.DisplayName ?? "N/A")</td>
+                                        <td>
+                                            <span class="badge @(user.Role == UserRole.Admin ? "bg-danger" : "bg-primary")">
+                                                @user.Role
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <span class="badge @(user.IsActive ? "bg-success" : "bg-secondary")">
+                                                @(user.IsActive ? "Active" : "Inactive")
+                                            </span>
+                                        </td>
+                                        <td>@user.CreatedAt.ToString("MM/dd/yyyy")</td>
+                                        <td>
+                                            @if (user.Role != UserRole.Admin)
+                                            {
+                                                @if (!user.IsActive)
+                                                {
+                                                    <button class="btn btn-sm btn-success" @onclick="() => ActivateUser(user.Id)" title="Activate user">
+                                                        Activate
+                                                    </button>
+                                                }
+                                                else
+                                                {
+                                                    <button class="btn btn-sm btn-warning" @onclick="() => DeactivateUser(user.Id)" title="Deactivate user">
+                                                        Deactivate
+                                                    </button>
+                                                }
+                                            }
+                                            else
+                                            {
+                                                <span class="text-muted">Protected</span>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        }
+    </Authorized>
+    <NotAuthorized>
+        <div class="container p-4">
+            <div class="alert alert-warning">Please log in to access admin features.</div>
+            <a href="/Account/Login" class="btn btn-primary">Login</a>
+        </div>
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    private List<ApplicationUser> users = new();
+    private HashSet<string> selectedUsers = new();
+    private bool isAdmin = false;
+    private bool isLoading = true;
+    private string searchText = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            // Load user info first, then users - ensure sequential execution
+            var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+            if (authState.User.Identity?.IsAuthenticated == true)
+            {
+                var user = await UserManager.GetUserAsync(authState.User);
+                if (user != null)
+                {
+                    isAdmin = await UserRoleService.IsAdminAsync(user);
+                    if (isAdmin)
+                    {
+                        // Now load users after admin check is complete
+                        await LoadUsers();
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading admin users page: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task LoadUsers()
+    {
+        isLoading = true;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(searchText))
+            {
+                users = await UserRoleService.GetAllUsersAsync();
+            }
+            else
+            {
+                users = await UserRoleService.SearchUsersAsync(searchText);
+            }
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task OnSearchChanged(ChangeEventArgs e)
+    {
+        searchText = e.Value?.ToString() ?? string.Empty;
+        await LoadUsers();
+    }
+
+    private void ToggleUserSelection(string userId)
+    {
+        if (selectedUsers.Contains(userId))
+            selectedUsers.Remove(userId);
+        else
+            selectedUsers.Add(userId);
+    }
+
+    private void ToggleSelectAll(ChangeEventArgs e)
+    {
+        var isChecked = (bool)(e.Value ?? false);
+        if (isChecked)
+        {
+            selectedUsers = users.Select(u => u.Id).ToHashSet();
+        }
+        else
+        {
+            selectedUsers.Clear();
+        }
+    }
+
+    private async Task BulkDelete()
+    {
+        if (!selectedUsers.Any()) return;
+
+        // Filter out admin users
+        var nonAdminUserIds = users
+            .Where(u => selectedUsers.Contains(u.Id) && u.Role != UserRole.Admin)
+            .Select(u => u.Id)
+            .ToList();
+
+        if (!nonAdminUserIds.Any())
+        {
+            await JSRuntime.InvokeVoidAsync("alert", "Cannot delete admin users.");
+            return;
+        }
+
+        var count = nonAdminUserIds.Count;
+        var confirmed = await JSRuntime.InvokeAsync<bool>("confirm", $"Are you sure you want to permanently delete {count} user(s)? (Admin users are protected)");
+        if (confirmed)
+        {
+            await UserRoleService.BulkDeleteUsersAsync(nonAdminUserIds, softDelete: false);
+            selectedUsers.Clear();
+            await LoadUsers();
+        }
+    }
+
+    private async Task BulkDeactivate()
+    {
+        if (!selectedUsers.Any()) return;
+
+        // Filter out admin users
+        var nonAdminUserIds = users
+            .Where(u => selectedUsers.Contains(u.Id) && u.Role != UserRole.Admin)
+            .Select(u => u.Id)
+            .ToList();
+
+        if (!nonAdminUserIds.Any())
+        {
+            await JSRuntime.InvokeVoidAsync("alert", "Cannot deactivate admin users.");
+            return;
+        }
+
+        var count = nonAdminUserIds.Count;
+        var confirmed = await JSRuntime.InvokeAsync<bool>("confirm", $"Are you sure you want to deactivate {count} user(s)? (Admin users are protected)");
+        if (confirmed)
+        {
+            await UserRoleService.BulkDeleteUsersAsync(nonAdminUserIds, softDelete: true);
+            selectedUsers.Clear();
+            await LoadUsers();
+        }
+    }
+
+    private async Task BulkActivate()
+    {
+        if (!selectedUsers.Any()) return;
+
+        var count = selectedUsers.Count;
+        var confirmed = await JSRuntime.InvokeAsync<bool>("confirm", $"Are you sure you want to activate {count} user(s)?");
+        if (confirmed)
+        {
+            var userIds = selectedUsers.ToList();
+            await UserRoleService.BulkActivateUsersAsync(userIds);
+            selectedUsers.Clear();
+            await LoadUsers();
+        }
+    }
+
+    private async Task ActivateUser(string userId)
+    {
+        var user = users.FirstOrDefault(u => u.Id == userId);
+        if (user == null || user.Role == UserRole.Admin) return;
+
+        var confirmed = await JSRuntime.InvokeAsync<bool>("confirm", $"Activate this user?");
+        if (confirmed)
+        {
+            await UserRoleService.BulkActivateUsersAsync(new List<string> { userId });
+            await LoadUsers();
+        }
+    }
+
+    private async Task DeactivateUser(string userId)
+    {
+        var user = users.FirstOrDefault(u => u.Id == userId);
+        if (user == null || user.Role == UserRole.Admin)
+        {
+            await JSRuntime.InvokeVoidAsync("alert", "Cannot deactivate admin users.");
+            return;
+        }
+
+        var confirmed = await JSRuntime.InvokeAsync<bool>("confirm", $"Deactivate this user?");
+        if (confirmed)
+        {
+            await UserRoleService.BulkDeleteUsersAsync(new List<string> { userId }, softDelete: true);
+            await LoadUsers();
+        }
+    }
+}
+

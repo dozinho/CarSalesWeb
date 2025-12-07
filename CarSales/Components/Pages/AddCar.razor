@@ -1,0 +1,292 @@
+@page "/add-car"
+@using CarSales.Models
+@using CarSales.Services
+@using CarSales.Data
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.AspNetCore.Identity
+@inject CarService CarService
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject UserManager<ApplicationUser> UserManager
+@inject UserRoleService UserRoleService
+@inject NavigationManager NavigationManager
+@inject HttpClient Http
+@inject IJSRuntime JSRuntime
+@rendermode InteractiveServer
+
+<PageTitle>Add New Car</PageTitle>
+
+<AuthorizeView>
+    <Authorized>
+        @if (!isAdmin)
+        {
+            <div class="container p-4">
+                <div class="alert alert-danger">Access Denied. Admin privileges required.</div>
+                <button class="btn btn-secondary" @onclick="GoBack">Go Back</button>
+            </div>
+        }
+        else
+        {
+            <div class="container p-4">
+                <h2>Add New Car</h2>
+
+                <EditForm Model="@newCar" OnValidSubmit="HandleValidSubmit" Context="editFormContext">
+                    <DataAnnotationsValidator />
+                    <ValidationSummary class="text-danger" />
+
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label">Make *</label>
+                                <InputText class="form-control" @bind-Value="newCar.Make" />
+                                <ValidationMessage For="@(() => newCar.Make)" />
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label">Model *</label>
+                                <InputText class="form-control" @bind-Value="newCar.Model" />
+                                <ValidationMessage For="@(() => newCar.Model)" />
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label">Year *</label>
+                                <InputNumber class="form-control" @bind-Value="newCar.Year" />
+                                <ValidationMessage For="@(() => newCar.Year)" />
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label">Price *</label>
+                                <InputNumber class="form-control" @bind-Value="newCar.Price" />
+                                <ValidationMessage For="@(() => newCar.Price)" />
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label">Color</label>
+                                <InputText class="form-control" @bind-Value="newCar.Color" />
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label">Image</label>
+                                <div class="d-flex gap-2 align-items-end">
+                                    <InputFile OnChange="OnImageFileSelected" class="form-control" accept="image/*" />
+                                    <button type="button" class="btn btn-secondary" @onclick="UploadImage" disabled="@(selectedImageFile == null || isUploading)">
+                                        @if (isUploading)
+                                        {
+                                            <span class="spinner-border spinner-border-sm me-2"></span>
+                                        }
+                                        Upload
+                                    </button>
+                                </div>
+                                @if (!string.IsNullOrEmpty(uploadStatus))
+                                {
+                                    <div class="alert @(uploadStatus.Contains("success") ? "alert-success" : "alert-danger") mt-2">
+                                        @uploadStatus
+                                    </div>
+                                }
+                                <InputText class="form-control mt-2" @bind-Value="newCar.ImageName" placeholder="Or enter image filename manually" />
+                                @if (!string.IsNullOrEmpty(newCar.ImageName))
+                                {
+                                    <img src="/images/cars/@newCar.ImageName" alt="Preview" class="img-thumbnail mt-2" style="max-width: 200px; max-height: 200px;" 
+                                         onerror="this.style.display='none';" />
+                                }
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label">Mileage</label>
+                                <InputText class="form-control" @bind-Value="newCar.Mileage" placeholder="e.g., 15,000 miles" />
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label">Fuel Type</label>
+                                <InputSelect class="form-control" @bind-Value="newCar.FuelType">
+                                    <option value="">Select...</option>
+                                    <option value="Gasoline">Gasoline</option>
+                                    <option value="Diesel">Diesel</option>
+                                    <option value="Electric">Electric</option>
+                                    <option value="Hybrid">Hybrid</option>
+                                </InputSelect>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label">Transmission</label>
+                                <InputSelect class="form-control" @bind-Value="newCar.Transmission">
+                                    <option value="">Select...</option>
+                                    <option value="Automatic">Automatic</option>
+                                    <option value="Manual">Manual</option>
+                                    <option value="CVT">CVT</option>
+                                </InputSelect>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label">Seller Phone</label>
+                                <InputText class="form-control" @bind-Value="newCar.SellerPhone" placeholder="e.g., +1234567890" />
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Seller Email</label>
+                        <InputText class="form-control" type="email" @bind-Value="newCar.SellerEmail" />
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Description</label>
+                        <InputTextArea class="form-control" rows="4" @bind-Value="newCar.Description" />
+                    </div>
+
+                    <div class="d-flex gap-2">
+                        <button type="submit" class="btn btn-primary" disabled="@isSaving">
+                            @if (isSaving)
+                            {
+                                <span class="spinner-border spinner-border-sm me-2"></span>
+                            }
+                            Save Car
+                        </button>
+                        <button type="button" class="btn btn-secondary" @onclick="GoBack" disabled="@isSaving">Cancel</button>
+                    </div>
+                </EditForm>
+            </div>
+        }
+    </Authorized>
+    <NotAuthorized>
+        <div class="container p-4">
+            <div class="alert alert-warning">Please log in to add a car.</div>
+            <a href="/Account/Login" class="btn btn-primary">Login</a>
+        </div>
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    private Car newCar = new();
+    private bool isAdmin = false;
+    private bool isSaving = false;
+    private ApplicationUser? currentUser;
+    private IBrowserFile? selectedImageFile;
+    private bool isUploading = false;
+    private string uploadStatus = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+            if (authState.User.Identity?.IsAuthenticated == true)
+            {
+                currentUser = await UserManager.GetUserAsync(authState.User);
+                if (currentUser != null)
+                {
+                    isAdmin = await UserRoleService.IsAdminAsync(currentUser);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading user info: {ex.Message}");
+        }
+    }
+
+    private async Task HandleValidSubmit()
+    {
+        if (!isAdmin) return;
+
+        isSaving = true;
+        try
+        {
+            // Use the already-loaded currentUser instead of fetching again
+            var userId = currentUser?.Id;
+            await CarService.AddCarAsync(newCar, userId);
+            NavigationManager.NavigateTo("/cars");
+        }
+        catch (Exception ex)
+        {
+            // Handle error - in production, show user-friendly message
+            Console.WriteLine($"Error adding car: {ex.Message}");
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+
+    private void GoBack()
+    {
+        NavigationManager.NavigateTo("/cars");
+    }
+
+    private async Task OnImageFileSelected(InputFileChangeEventArgs e)
+    {
+        selectedImageFile = e.File;
+        uploadStatus = string.Empty;
+        await Task.CompletedTask;
+    }
+
+    private async Task UploadImage()
+    {
+        if (selectedImageFile == null) return;
+
+        isUploading = true;
+        uploadStatus = string.Empty;
+
+        try
+        {
+            using var content = new MultipartFormDataContent();
+            using var fileStream = selectedImageFile.OpenReadStream(maxAllowedSize: 5 * 1024 * 1024); // 5MB max
+            content.Add(new StreamContent(fileStream), "image", selectedImageFile.Name);
+
+            var response = await Http.PostAsync("/api/upload-image", content);
+            
+            if (response.IsSuccessStatusCode)
+            {
+                var result = await response.Content.ReadFromJsonAsync<UploadResult>();
+                if (result != null && !string.IsNullOrEmpty(result.fileName))
+                {
+                    newCar.ImageName = result.fileName;
+                    uploadStatus = "Image uploaded successfully!";
+                    selectedImageFile = null;
+                }
+            }
+            else
+            {
+                var error = await response.Content.ReadAsStringAsync();
+                uploadStatus = $"Upload failed: {error}";
+            }
+        }
+        catch (Exception ex)
+        {
+            uploadStatus = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            isUploading = false;
+        }
+    }
+
+    private class UploadResult
+    {
+        public string? fileName { get; set; }
+        public string? message { get; set; }
+    }
+}
+

@@ -1,0 +1,136 @@
+@page "/car-details/{CarId:int}"
+@using CarSales.Models
+@using CarSales.Services
+@using CarSales.Data
+@using Microsoft.AspNetCore.Components
+@using Microsoft.JSInterop
+@inject CarService CarService
+@inject NavigationManager NavigationManager
+@inject IJSRuntime JSRuntime
+@rendermode InteractiveServer
+
+<PageTitle>Car Details</PageTitle>
+
+@if (car == null)
+{
+    <div class="container p-4">
+        <div class="alert alert-warning">Car not found.</div>
+        <button class="btn btn-secondary" @onclick="GoBack">Go Back</button>
+    </div>
+}
+else
+{
+    <div class="container p-4">
+        <button class="btn btn-secondary mb-3" @onclick="GoBack">
+            <span class="bi bi-arrow-left"></span> Back to Listings
+        </button>
+
+        <div class="row">
+            <div class="col-md-6">
+                <img src="/images/@car.DisplayImage" class="img-fluid rounded" alt="@car.FullName" 
+                     onerror="this.src='/images/camera_placeholder.png';" />
+            </div>
+            <div class="col-md-6">
+                <h1>@car.Make @car.Model</h1>
+                <h3 class="text-success">@car.FormattedPrice</h3>
+
+                <div class="card mt-4">
+                    <div class="card-body">
+                        <h5 class="card-title">Specifications</h5>
+                        <table class="table">
+                            <tr>
+                                <th>Year:</th>
+                                <td>@car.Year</td>
+                            </tr>
+                            <tr>
+                                <th>Color:</th>
+                                <td>@(car.Color ?? "N/A")</td>
+                            </tr>
+                            <tr>
+                                <th>Mileage:</th>
+                                <td>@(car.Mileage ?? "N/A")</td>
+                            </tr>
+                            <tr>
+                                <th>Fuel Type:</th>
+                                <td>@(car.FuelType ?? "N/A")</td>
+                            </tr>
+                            <tr>
+                                <th>Transmission:</th>
+                                <td>@(car.Transmission ?? "N/A")</td>
+                            </tr>
+                            <tr>
+                                <th>Status:</th>
+                                <td>
+                                    <span class="badge @(car.IsActive ? "bg-success" : "bg-secondary")">
+                                        @(car.IsActive ? "Available" : "Unavailable")
+                                    </span>
+                                </td>
+                            </tr>
+                        </table>
+                    </div>
+                </div>
+
+                @if (!string.IsNullOrEmpty(car.Description))
+                {
+                    <div class="card mt-3">
+                        <div class="card-body">
+                            <h5 class="card-title">Description</h5>
+                            <p class="card-text">@car.Description</p>
+                        </div>
+                    </div>
+                }
+
+                @if (!string.IsNullOrEmpty(car.SellerPhone) || !string.IsNullOrEmpty(car.SellerEmail))
+                {
+                    <div class="card mt-3">
+                        <div class="card-body">
+                            <h5 class="card-title">Contact Seller</h5>
+                            <div class="d-grid gap-2">
+                                @if (!string.IsNullOrEmpty(car.SellerPhone))
+                                {
+                                    <button class="btn btn-primary" @onclick="() => CallSeller(car.SellerPhone!)">
+                                        <span class="bi bi-telephone"></span> Call: @car.SellerPhone
+                                    </button>
+                                }
+                                @if (!string.IsNullOrEmpty(car.SellerEmail))
+                                {
+                                    <button class="btn btn-warning" @onclick="() => MessageSeller(car.SellerEmail!)">
+                                        <span class="bi bi-envelope"></span> Email: @car.SellerEmail
+                                    </button>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public int CarId { get; set; }
+
+    private Car? car;
+
+    protected override async Task OnInitializedAsync()
+    {
+        car = await CarService.GetCarByIdAsync(CarId);
+    }
+
+    private void GoBack()
+    {
+        NavigationManager.NavigateTo("/cars");
+    }
+
+    private async Task CallSeller(string phone)
+    {
+        await JSRuntime.InvokeVoidAsync("alert", $"Calling: {phone}\n\nNote: This is a demo. In a real app, this would initiate a phone call.");
+    }
+
+    private async Task MessageSeller(string email)
+    {
+        await JSRuntime.InvokeVoidAsync("alert", $"Email: {email}\n\nNote: This is a demo. In a real app, this would open your email client.");
+    }
+}
+
+

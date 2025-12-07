@@ -1,0 +1,41 @@
+@page "/static-test"
+@rendermode InteractiveServer
+
+<PageTitle>Static Files Test</PageTitle>
+
+<div class="container p-4">
+    <h1>Static Files Configuration Test</h1>
+    
+    <h2>Direct Image URLs:</h2>
+    <ul>
+        <li><a href="/images/car_camry.png" target="_blank">/images/car_camry.png</a></li>
+        <li><a href="/images/car_civic.png" target="_blank">/images/car_civic.png</a></li>
+        <li><a href="/images/camera_placeholder.png" target="_blank">/images/camera_placeholder.png</a></li>
+    </ul>
+    
+    <h2>Image Display Test:</h2>
+    <div class="row">
+        <div class="col-md-4 mb-3">
+            <h4>Absolute Path Test</h4>
+            <img src="/images/car_camry.png" alt="Camry" style="max-width: 200px; border: 2px solid #333;" 
+                 onerror="this.style.border='3px solid red'; this.alt='❌ FAILED'; console.error('Image failed to load');" 
+                 onload="this.style.border='3px solid green'; console.log('Image loaded successfully');" />
+        </div>
+        <div class="col-md-4 mb-3">
+            <h4>Placeholder Test</h4>
+            <img src="/images/camera_placeholder.png" alt="Placeholder" style="max-width: 200px; border: 2px solid #333;"
+                 onerror="this.style.border='3px solid red'; this.alt='❌ FAILED';" 
+                 onload="this.style.border='3px solid green';" />
+        </div>
+    </div>
+    
+    <h2>File System Check:</h2>
+    <p>Images should be in: <code>bin\Debug\net8.0\wwwroot\images\</code></p>
+    <p>Source images are in: <code>wwwroot\images\</code></p>
+    
+    <h2>Browser Console:</h2>
+    <p>Open browser DevTools (F12) and check the Console tab for any errors.</p>
+    <p>Check the Network tab to see if image requests are being made and what status codes they return.</p>
+</div>
+
+
